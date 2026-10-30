@@ -41,6 +41,25 @@ function _read_1d_gfile_format(lines_block::Vector{String}, num_values::Int)
 end
 
 """
+    _gfile_header_dims(line1) -> (nw, nh)
+
+The g-file header is Fortran (6a8,3i4): idum, nw, nh right-justified in columns 49-60, so for nw >= 1000 the three
+integers run together ("   311131113") and a whitespace split cannot separate them. Read the fixed columns (the last
+12 characters of the header) first; fall back to the whitespace split for non-standard headers. (2026-10-30, nw = 1113 exports.)
+"""
+function _gfile_header_dims(line1::AbstractString)
+    l = rstrip(line1)
+    if length(l) >= 12
+        tail = l[end-11:end]
+        if all(c -> isdigit(c) || c == ' ', tail) && !isempty(strip(tail[5:8])) && !isempty(strip(tail[9:12]))
+            return parse(Int, strip(tail[5:8])), parse(Int, strip(tail[9:12]))
+        end
+    end
+    parts = split(l)
+    return parse(Int, parts[end-1]), parse(Int, parts[end])
+end
+
+"""
     gfile_fpol_single_precision(filename) -> Bool
 
 Whether the g-file's FPOL column was written in single precision: every value lies within 1e-8
@@ -49,7 +68,7 @@ sit about 1.5e-8 from it on average, so a whole column below 1e-8 is single prec
 """
 function gfile_fpol_single_precision(filename::AbstractString)
     lines = readlines(filename)
-    nw = parse(Int, split(lines[1])[end-1])
+    nw, _ = _gfile_header_dims(lines[1])
     fpol = _read_1d_gfile_format(lines[6:(5+cld(nw, 5))], nw)
     return all(f -> abs(Float64(Float32(f)) - f) <= 1e-8 * abs(f), fpol)
 end
@@ -73,9 +92,7 @@ function read_efit(config::EquilibriumConfig)
     lines = readlines(config.eq_filename)
 
     # --- Parse Header ---
-    header1_parts = split(lines[1])
-    nw = parse(Int, header1_parts[end-1])
-    nh = parse(Int, header1_parts[end])
+    nw, nh = _gfile_header_dims(lines[1])
     @info "Parsed from header: nw=$nw, nh=$nh"
 
     header_vals = _read_1d_gfile_format(lines[2:5], 20)
