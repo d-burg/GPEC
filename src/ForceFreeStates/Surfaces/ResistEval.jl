@@ -129,7 +129,8 @@ function resist_geometry(equil::Equilibrium.PlasmaEquilibrium,
     # |∇ψ|² (toroidal critical-Δ factor), and accumulate running extrema of
     # (B, R) for Lin-Liu-Miller f_t and the local ε.
     ntheta = length(equil.rzphi_ys)
-    ff = zeros(Float64, ntheta, 8)
+    ff = zeros(Float64, ntheta, 9)
+    weight = zeros(Float64, ntheta)
     B_max = -Inf
     B_min = Inf
     R_max = -Inf
@@ -168,8 +169,14 @@ function resist_geometry(equil::Equilibrium.PlasmaEquilibrium,
         ff[itheta, 6] = dpsisq / bsq
         ff[itheta, 7] = B_here
         ff[itheta, 8] = dpsisq
-        @views ff[itheta, :] .*= jac / v1
+        weight[itheta] = jac / v1
     end
+    # Lin-Liu & Miller lower-bound integrand (1 − √(1−h)(1 + h/2))/h², h = B/B_max, needs B_max first.
+    for itheta in 1:ntheta
+        h = ff[itheta, 7] / B_max
+        ff[itheta, 9] = (1.0 - sqrt(1.0 - h) * (1.0 + 0.5 * h)) / h^2
+    end
+    ff .*= weight
     # Snap the repeated endpoint exactly equal to the start
     @views ff[end, :] .= ff[1, :]
 
@@ -180,7 +187,7 @@ function resist_geometry(equil::Equilibrium.PlasmaEquilibrium,
     avg_B = avg[7]
     R_major = 0.5 * (R_max + R_min)
     eps_local = R_major > 0 ? 0.5 * (R_max - R_min) / R_major : 0.0
-    f_trap = Utilities.NeoclassicalResistivity.trapped_fraction(avg_B, avg[5], B_min, B_max)
+    f_trap = Utilities.NeoclassicalResistivity.trapped_fraction(avg_B, avg[5], B_max, avg[9])
 
     # GGJ coefficients (Fortran RDCON resist_eval)
     E_coef = p1 * v1 / (q1 * chi1^2)^2 * avg[1] *

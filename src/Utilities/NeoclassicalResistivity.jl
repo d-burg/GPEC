@@ -197,26 +197,20 @@ end
 # --------------------------------------------------------------------------
 
 """
-    trapped_fraction(avg_B, avg_Bsq, B_min, B_max) -> Float64
+    trapped_fraction(avg_B, avg_Bsq, B_max, avg_hf) -> Float64
 
-Lin-Liu & Miller 1995, Phys. Plasmas **2**, 1666, Eq. (6):
-
-```
-f_t = 1 − ⟨B⟩² / ⟨B²⟩ · (1 − √(1 − h) · (1 + h/2)),   h = B_min / B_max
-```
-
-Equivalent to the OMFIT `f_t` / `f_c` pair at full geometric accuracy (uses
-both the average-B ratio and the min/max extremes). Arguments are
-flux-surface averages computed from the θ-loop in the equilibrium.
+Lin-Liu & Miller 1995, Phys. Plasmas **2**, 1666: f_t = 0.75 f_tu + 0.25 f_tl (Eqs. 4, 7, 18-19), with
+h̄ = ⟨B⟩/B_max, ⟨h²⟩ = ⟨B²⟩/B_max², f_tu = 1 − ⟨h²⟩/h̄² (1 − √(1 − h̄)(1 + h̄/2)), f_tl = 1 − ⟨h²⟩ avg_hf,
+avg_hf = ⟨(1 − √(1 − h)(1 + h/2))/h²⟩, h = B/B_max. Same form as OMFIT `fluxSurfaces`.
 """
-function trapped_fraction(avg_B::Real, avg_Bsq::Real,
-    B_min::Real, B_max::Real)
+function trapped_fraction(avg_B::Real, avg_Bsq::Real, B_max::Real, avg_hf::Real)
     B_max > 0 || throw(ArgumentError("trapped_fraction: B_max must be > 0"))
-    avg_Bsq > 0 || throw(ArgumentError("trapped_fraction: avg_Bsq must be > 0"))
-    h = clamp(B_min / B_max, 0.0, 1.0)
-    factor = 1.0 - sqrt(1.0 - h) * (1.0 + 0.5 * h)
-    ft = 1.0 - (avg_B^2 / avg_Bsq) * factor
-    return clamp(ft, 0.0, 1.0)
+    avg_B > 0 || throw(ArgumentError("trapped_fraction: avg_B must be > 0"))
+    h = clamp(avg_B / B_max, 0.0, 1.0)
+    h2 = avg_Bsq / B_max^2
+    f_tu = 1.0 - h2 / h^2 * (1.0 - sqrt(1.0 - h) * (1.0 + 0.5 * h))
+    f_tl = 1.0 - h2 * avg_hf
+    return clamp(0.75 * f_tu + 0.25 * f_tl, 0.0, 1.0)
 end
 
 """
